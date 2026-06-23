@@ -1,0 +1,56 @@
+name: Claude Code
+
+# Official Anthropic Claude Code Action.
+#
+# AUTH MODE — SUBSCRIPTION / OAUTH (intentional):
+#   This workflow authenticates Claude using a subscription OAuth token,
+#   supplied via the repo secret CLAUDE_CODE_OAUTH_TOKEN.
+#
+#   API-key mode is deliberately NOT used. We do not set ANTHROPIC_API_KEY,
+#   CLAUDE_API_KEY, AUTH_TOKEN, API_KEY, or a custom ANTHROPIC_BASE_URL —
+#   doing so would route runs through pay-as-you-go API billing instead of
+#   the subscription plan, and would override the intended auth path. Keep
+#   it OAuth-only. No token is hardcoded; it is read from secrets at runtime.
+#
+# TRIGGERS:
+#   Runs only on human-initiated comment events that explicitly mention
+#   @claude — issue comments and PR review comments. No push / schedule /
+#   workflow_dispatch, to keep the trigger surface controlled.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+# Minimal permissions. id-token: write is required by the official action
+# for its OIDC token exchange; the rest let Claude read the repo, push
+# changes on a branch, and post/update PR and issue comments.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    # Only act when a comment explicitly mentions @claude.
+    if: contains(github.event.comment.body, '@claude')
+    name: Claude
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Subscription/OAuth auth only. No API key anywhere.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
